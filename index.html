@@ -329,8 +329,8 @@ async function bindAdmin(){
    if(error){ $("#le").textContent = "Incorrect email or password."; return; } bindAdmin(); };
   return;
  }
- const { data:p } = await sb.from("profiles").select("role").eq("id", session.user.id).maybeSingle();
- if(!p || p.role !== "admin"){ box.innerHTML = `<h1 style="font-size:48px">Admin</h1><p class="lead">This account does not have admin access.</p><div class="row"><button class="btn ghost" id="lo">Log out</button></div>`; $("#lo").onclick = async () => { await sb.auth.signOut(); bindAdmin(); }; return; }
+ const { data:p, error:pe } = await sb.from("profiles").select("role").eq("id", session.user.id).maybeSingle();
+ if(!p || p.role !== "admin"){ box.innerHTML = `<h1 style="font-size:48px">Admin</h1><p class="lead">This account does not have admin access.</p><p class="meta">Signed in as ${esc(session.user.email)} · Profile: ${pe ? "error — " + esc(pe.message) : p ? "role is “" + esc(p.role) + "”" : "not found"}</p><p class="meta" style="margin-top:16px">Run this in Supabase → SQL Editor, then log out and log in again:</p><pre style="white-space:pre-wrap;word-break:break-all;background:var(--light);padding:14px;font-size:13px;margin-top:8px">insert into public.profiles (id, email, role) values ('${esc(session.user.id)}', '${esc(session.user.email)}', 'admin') on conflict (id) do update set role = 'admin';</pre><div class="row"><button class="btn ghost" id="lo">Log out</button></div>`; $("#lo").onclick = async () => { await sb.auth.signOut(); bindAdmin(); }; return; }
  await loadApps(); await loadMessages(); renderDash(box);
 }
 
