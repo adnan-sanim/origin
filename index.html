@@ -269,27 +269,6 @@ function bindContact(){
 }
 
 function route(){
- const main = $("#app");
- if (location.hash.includes("type=recovery") || (location.hash.includes("access_token=") && location.hash.includes("type="))) {
-  document.title = "Reset Password — ORIGIN";
-  main.innerHTML = `<section><div class="wrap" style="max-width:560px"><h1 style="font-size:48px">Set a new password</h1><p class="lead">Choose a new password for your ORIGIN admin account.</p><form id="rp"><input type="password" name="p" placeholder="New password (at least 8 characters)" minlength="8" required autocomplete="new-password"><input type="password" name="c" placeholder="Confirm new password" minlength="8" required autocomplete="new-password"><div class="err" id="rpe" role="status"></div><button class="btn" type="submit">Update password</button></form></div></section>`;
-  $("#rp").onsubmit = async ev => {
-   ev.preventDefault();
-   const p = ev.target.p.value, c = ev.target.c.value, msg = $("#rpe");
-   if(p !== c){ msg.textContent = "Passwords do not match."; return; }
-   msg.textContent = "Updating password…";
-   const { data:{ session }, error: sessionError } = await sb.auth.getSession();
-   if(sessionError || !session){ msg.textContent = "Recovery session expired. Request a new recovery email and use its newest link."; return; }
-   const { error } = await sb.auth.updateUser({ password:p });
-   if(error){ msg.textContent = error.message; return; }
-   await sb.auth.signOut();
-   history.replaceState(null, "", location.pathname + location.search + "#/admin");
-   route();
-   const adm = document.querySelector("#adm");
-   if(adm) adm.insertAdjacentHTML("afterbegin", `<p class="lead">Password updated. Please log in with your new password.</p>`);
-  };
-  return;
- }
  const h = (location.hash.replace(/^#\/?/,"") || "").split("/");
  const key = h[0], main = $("#app");
  document.title = "ORIGIN — Technology, Made Meaningful";
@@ -344,14 +323,7 @@ async function bindAdmin(){
  if(!sb){ box.innerHTML = `<h1 style="font-size:48px">Admin</h1><p class="lead">Supabase is not connected. Set <code>CONFIG.supabaseUrl</code> and <code>CONFIG.supabaseKey</code> at the top of this file.</p>`; return; }
  const { data:{ session } } = await sb.auth.getSession();
  if(!session){
-  box.innerHTML = `<h1 style="font-size:48px">Admin</h1><form id="lf"><input type="email" name="e" placeholder="Email" aria-label="Email" autocomplete="username" required><input type="password" name="p" placeholder="Password" aria-label="Password" autocomplete="current-password"><div class="err" id="le" role="status"></div><button class="btn" type="submit">Log in</button><button class="btn ghost" type="button" id="forgot">Forgot password?</button></form>`;
-  $("#forgot").onclick = async () => {
-   const email = $("#lf").elements.e.value.trim();
-   if(!email){ $("#le").textContent = "Enter your account email first."; return; }
-   $("#le").textContent = "Sending recovery email…";
-   const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
-   $("#le").textContent = error ? error.message : "Recovery email sent. Open the newest link in your inbox.";
-  };
+  box.innerHTML = `<h1 style="font-size:48px">Admin</h1><form id="lf"><input type="email" name="e" placeholder="Email" aria-label="Email" autocomplete="username"><input type="password" name="p" placeholder="Password" aria-label="Password" autocomplete="current-password"><div class="err" id="le" role="status"></div><button class="btn" type="submit">Log in</button></form>`;
   $("#lf").onsubmit = async ev => { ev.preventDefault(); $("#le").textContent = "Signing in…";
    const { error } = await sb.auth.signInWithPassword({ email:ev.target.e.value.trim(), password:ev.target.p.value });
    if(error){ $("#le").textContent = "Incorrect email or password."; return; } bindAdmin(); };
