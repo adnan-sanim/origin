@@ -288,6 +288,8 @@ const MAX_APK_MB = 50;
 const STATIC = APPS.slice(), STATIC_UPD = UPDATES.slice();
 let DB = [], DB_UPD = [], DB_MSG = [], DB_WEB = [], WEBSITES = [], adminTab = "apps";
 const sb = (CONFIG.supabaseUrl && CONFIG.supabaseKey && window.supabase) ? window.supabase.createClient(CONFIG.supabaseUrl, CONFIG.supabaseKey) : null;
+let recovering = false;
+if(sb) sb.auth.onAuthStateChange(ev => { if(ev === "PASSWORD_RECOVERY"){ recovering = true; if(location.hash !== "#/admin") location.hash = "#/admin"; else bindAdmin(); } });
 const sha = async buf => [...new Uint8Array(await crypto.subtle.digest("SHA-256", buf))].map(b => b.toString(16).padStart(2,"0")).join("");
 const L = (t, inner) => `<label style="display:grid;gap:6px;font-size:14px;color:var(--muted)">${t}${inner}</label>`;
 const mb = n => (n / 1048576).toFixed(1) + " MB";
@@ -321,12 +323,14 @@ views.admin = () => `<section><div class="wrap" id="adm"></div></section>`;
 async function bindAdmin(){
  const box = $("#adm"); if(!box) return;
  if(!sb){ box.innerHTML = `<h1 style="font-size:48px">Admin</h1><p class="lead">Supabase is not connected. Set <code>CONFIG.supabaseUrl</code> and <code>CONFIG.supabaseKey</code> at the top of this file.</p>`; return; }
+ if(recovering) return recoveryView(box);
  const { data:{ session } } = await sb.auth.getSession();
  if(!session){
-  box.innerHTML = `<h1 style="font-size:48px">Admin</h1><form id="lf"><input type="email" name="e" placeholder="Email" aria-label="Email" autocomplete="username"><input type="password" name="p" placeholder="Password" aria-label="Password" autocomplete="current-password"><div class="err" id="le" role="status"></div><button class="btn" type="submit">Log in</button></form>`;
+  box.innerHTML = `<h1 style="font-size:48px">Admin</h1><form id="lf"><input type="email" name="e" placeholder="Email" aria-label="Email" autocomplete="username"><input type="password" name="p" placeholder="Password" aria-label="Password" autocomplete="current-password"><div class="err" id="le" role="status"></div><div class="row" style="margin:0"><button class="btn" type="submit">Log in</button><button class="btn ghost" type="button" id="fp">Forgot password?</button></div></form>`;
   $("#lf").onsubmit = async ev => { ev.preventDefault(); $("#le").textContent = "Signing in…";
    const { error } = await sb.auth.signInWithPassword({ email:ev.target.e.value.trim(), password:ev.target.p.value });
    if(error){ $("#le").textContent = "Incorrect email or password."; return; } bindAdmin(); };
+  $("#fp").onclick = () => forgotView(box);
   return;
  }
  const { data:p, error:pe } = await sb.from("profiles").select("role").eq("id", session.user.id).maybeSingle();
@@ -544,6 +548,35 @@ function renderWebsites(box, e = {}){
    if(error) throw error;
    await loadApps(); renderWebsites(box);
   } catch(err){ m.textContent = err.message || "Could not save."; }
+ };
+}
+
+
+/* ================= FORGOT / RESET PASSWORD ================= */
+function forgotView(box){
+ box.innerHTML = `<h1 style="font-size:48px">Reset password</h1><p class="lead">Enter your admin email and we’ll send you a reset link.</p>
+ <form id="ff"><input type="email" name="e" placeholder="Email" aria-label="Email" autocomplete="username"><div class="err" id="fe" role="status"></div>
+ <div class="row" style="margin:0"><button class="btn" type="submit">Send reset link</button><button class="btn ghost" type="button" id="fb">Back to login</button></div></form>`;
+ $("#fb").onclick = () => bindAdmin();
+ $("#ff").onsubmit = async ev => {
+  ev.preventDefault(); const em = ev.target.e.value.trim(), m = $("#fe");
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em)){ m.textContent = "Enter a valid email address."; return; }
+  m.textContent = "Sending…";
+  const { error } = await sb.auth.resetPasswordForEmail(em, { redirectTo: location.origin + location.pathname });
+  m.textContent = error ? "Could not send the email right now. Please wait a few minutes and try again." : "If this email belongs to an admin account, a reset link is on its way. Check your inbox and spam folder.";
+ };
+}
+function recoveryView(box){
+ box.innerHTML = `<h1 style="font-size:48px">Set a new password</h1>
+ <form id="rf"><input type="password" name="p1" placeholder="New password (min 8 characters)" autocomplete="new-password" aria-label="New password"><input type="password" name="p2" placeholder="Confirm new password" autocomplete="new-password" aria-label="Confirm new password"><div class="err" id="re" role="status"></div><button class="btn" type="submit">Update password</button></form>`;
+ $("#rf").onsubmit = async ev => {
+  ev.preventDefault(); const p1 = ev.target.p1.value, p2 = ev.target.p2.value, m = $("#re");
+  if(p1.length < 8){ m.textContent = "Use at least 8 characters."; return; }
+  if(p1 !== p2){ m.textContent = "Passwords do not match."; return; }
+  m.textContent = "Updating…";
+  const { error } = await sb.auth.updateUser({ password:p1 });
+  if(error){ m.textContent = error.message || "Could not update the password."; return; }
+  recovering = false; bindAdmin();
  };
 }
 
